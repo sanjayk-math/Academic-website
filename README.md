@@ -6,7 +6,7 @@ A responsive personal academic management website. It does not require account r
 1. Extract the ZIP file.
 2. Open `index.html` in Chrome, Edge, Firefox, or Safari.
 3. Use the left navigation to manage your workspace.
-
+   
 ## Included
 - Personal dashboard overview
 - College and department details
