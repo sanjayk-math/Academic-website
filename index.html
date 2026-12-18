@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Manager</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--mut:#6b7385;--ac:#2f6fed;--bd:#e1e4ea;--red:#d64545}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1e222b;--tx:#e8eaf0;--mut:#98a0b3;--ac:#6b9bff;--bd:#2d3340;--red:#ff7b7b}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav button{background:none;border:0;padding:7px 11px;border-radius:8px;color:var(--tx);cursor:pointer;font-size:14px}
+nav button.on{background:var(--ac);color:#fff}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:var(--tx)}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);margin:3px 0 10px}
+.btn{background:var(--ac);color:#fff;border:0;padding:8px 14px;border-radius:8px;cursor:pointer}
+.btn.g{background:none;color:var(--ac);border:1px solid var(--bd)}
+.btn.r{background:none;color:var(--red);border:1px solid var(--bd)}
+.bar{display:flex;gap:8px;margin-bottom:12px}.bar input{margin:0}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal div{min-height:62px;padding:4px;border:1px solid var(--bd);border-radius:8px;font-size:11px;background:var(--card);cursor:pointer;overflow:hidden}
+.cal .h{min-height:0;border:0;background:none;text-align:center;color:var(--mut);cursor:default}
+.cal .t{border-color:var(--ac)}
+.cal i{display:block;font-style:normal;background:var(--ac);color:#fff;border-radius:4px;padding:0 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);width:min(440px,92vw)}
+#auth{max-width:340px;margin:12vh auto;padding:0 16px}
+.mut{color:var(--mut);font-size:13px}.done{text-decoration:line-through;color:var(--mut)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="auth" hidden>
+  <div class="card">
+    <h2>Class Manager</h2>
+    <label>Email<input id="em" type="email" autocomplete="email"></label>
+    <label>Password<input id="pw" type="password" autocomplete="current-password"></label>
+    <button class="btn" onclick="login()">Sign in</button>
+    <button class="btn g" onclick="signup()">Create account</button>
+    <p id="amsg" class="mut"></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header><nav id="nav"></nav><button class="btn g" onclick="sb.auth.signOut()">Sign out</button></header>
+  <main id="view"></main>
+</div>
+
+<dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== 1. PASTE YOUR SUPABASE DETAILS HERE ======
+const SUPABASE_URL = 'PASTE_PROJECT_URL';
+const SUPABASE_KEY = 'PASTE_ANON_PUBLIC_KEY';
+// =================================================
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+
+// Sections. f = fields [key,label,type,options]; c = table columns; date = field used by the calendar
+const K = {
+  students:  {t:'Students',  f:[['name','Name'],['class','Class'],['email','Email','email'],['phone','Phone','tel'],['notes','Notes','textarea']], c:['name','class','email','phone']},
+  materials: {t:'Materials', f:[['title','Title'],['class','Class'],['link','Link (Drive, YouTube...)','url'],['notes','Notes','textarea']], c:['title','class','link']},
+  tasks:     {t:'Tasks',     f:[['title','Task'],['class','Class'],['due','Due date','date'],['status','Status','select',['To give','Given','Done']],['notes','Details','textarea']], c:['title','class','due','status'], date:'due'},
+  reminders: {t:'Reminders', f:[['title','Reminder'],['date','Date','date'],['time','Time','time']], c:['title','date','time'], date:'date'},
+  todos:     {t:'To-do',     f:[['text','To-do']], c:['text'], check:'done'},
+  events:    {t:'Events',    f:[['title','Event'],['date','Date','date'],['time','Time','time'],['notes','Notes','textarea']], c:['title','date','time'], date:'date'}
+};
+let D = {}, view = 'home', q = '', cal = new Date();
+
+// ---------- auth ----------
+async function login() {
+  const {error} = await sb.auth.signInWithPassword({email: $('#em').value, password: $('#pw').value});
+  if (error) $('#amsg').textContent = error.message;
+}
+async function signup() {
+  const {error} = await sb.auth.signUp({email: $('#em').value, password: $('#pw').value});
+  $('#amsg').textContent = error ? error.message : 'Account created. Check your email if confirmation is required, then sign in.';
+}
+sb.auth.onAuthStateChange((_e, s) => { s ? start() : (($('#auth').hidden = false), ($('#app').hidden = true)); });
+
+async function start() {
+  $('#auth').hidden = true; $('#app').hidden = false;
+  await load(); render();
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  const due = (D.reminders || []).filter(r => r.date === today());
+  if (due.length && Notification.permission === 'granted') due.forEach(r => new Notification('Reminder', {body: r.title}));
+}
+
+// ---------- data ----------
+async function load() {
+  const {data, error} = await sb.from('items').select('*').order('created_at');
+  if (error) return alert(error.message);
+  D = {}; Object.keys(K).forEach(k => D[k] = []);
+  data.forEach(r => D[r.kind] && D[r.kind].push({id: r.id, ...r.data}));
+}
+async function save(kind, obj, id) {
+  const r = id ? await sb.from('items').update({data: obj}).eq('id', id)
+               : await sb.from('items').insert({kind, data: obj});
+  if (r.error) alert(r.error.message);
+  await load(); render();
+}
+async function del(id) {
+  if (!confirm('Delete this item?')) return;
+  await sb.from('items').delete().eq('id', id); await load(); render();
+}
+function toggle(kind, id) {
+  const o = D[kind].find(x => x.id === id); const {id: _, ...d} = o;
+  d[K[kind].check] = !d[K[kind].check]; save(kind, d, id);
+}
+
+// ---------- form ----------
+function openForm(kind, id) {
+  const c = K[kind], o = id ? D[kind].find(x => x.id === id) : {};
+  $('#frm').innerHTML = `<h3>${id ? 'Edit' : 'Add'} ${esc(c.t)}</h3>` + c.f.map(([k, l, t = 'text', opt]) => {
+    const v = esc(o[k]);
+    if (t === 'textarea') return `<label>${l}<textarea name="${k}" rows="3">${v}</textarea></label>`;
+    if (t === 'select') return `<label>${l}<select name="${k}">${opt.map(x => `<option ${o[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
+    return `<label>${l}<input name="${k}" type="${t}" value="${v}"></label>`;
+  }).join('') + `<button class="btn" value="ok">Save</button> <button class="btn g" value="x">Cancel</button>`;
+  $('#dlg').showModal();
+  $('#frm').onsubmit = e => {
+    if (e.submitter.value !== 'ok') return;
+    const d = Object.fromEntries(new FormData($('#frm')));
+    if (c.check) d[c.check] = !!o[c.check];
+    save(kind, d, id);
+  };
+}
+
+// ---------- render ----------
+function render() {
+  $('#nav').innerHTML = [['home', 'Home'], ['calendar', 'Calendar'], ...Object.entries(K).map(([k, c]) => [k, c.t])]
+    .map(([k, t]) => `<button class="${view === k ? 'on' : ''}" onclick="go('${k}')">${t}</button>`).join('');
+  $('#view').innerHTML = view === 'home' ? home() : view === 'calendar' ? calendar() : list(view);
+}
+function go(v) { view = v; q = ''; render(); }
+
+function cell(c, k, v) {
+  if (k === 'link' && v) return `<a href="${esc(v)}" target="_blank" rel="noopener">Open</a>`;
+  if (k === 'email' && v) return `<a href="mailto:${esc(v)}">${esc(v)}</a>`;
+  return esc(v);
+}
+function list(kind) {
+  const c = K[kind];
+  const rows = D[kind].filter(o => JSON.stringify(o).toLowerCase().includes(q.toLowerCase()));
+  const heads = c.f.filter(f => c.c.includes(f[0])).map(f => `<th>${f[1]}</th>`).join('');
+  return `<div class="bar"><input placeholder="Search..." value="${esc(q)}" oninput="q=this.value;render();this.focus()"><button class="btn" onclick="openForm('${kind}')">+ Add</button></div>
+  <div class="card tw"><table><tr>${c.check ? '<th></th>' : ''}${heads}<th></th></tr>` +
+  rows.map(o => `<tr>${c.check ? `<td><input type="checkbox" style="width:auto;margin:0" ${o[c.check] ? 'checked' : ''} onchange="toggle('${kind}','${o.id}')"></td>` : ''}` +
+    c.c.map(k => `<td class="${c.check && o[c.check] ? 'done' : ''}">${cell(c, k, o[k])}</td>`).join('') +
+    `<td style="white-space:nowrap"><button class="btn g" onclick="openForm('${kind}','${o.id}')">Edit</button> <button class="btn r" onclick="del('${o.id}')">✕</button></td></tr>`).join('') +
+  `</table>${rows.length ? '' : '<p class="mut">Nothing here yet.</p>'}</div>`;
+}
+
+function itemsOn(date) {
+  const out = [];
+  Object.entries(K).forEach(([k, c]) => c.date && D[k].forEach(o => o[c.date] === date && out.push({k, o, title: o.title, time: o.time})));
+  return out.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+function home() {
+  const t = today();
+  const od = D.tasks.filter(o => o.due && o.due < t && o.status !== 'Done');
+  const todo = D.todos.filter(o => !o.done);
+  const sec = (h, a) => `<div class="card"><h3>${h}</h3>${a.length ? a.join('') : '<p class="mut">Nothing</p>'}</div>`;
+  return `<h2>Today · ${t}</h2>` +
+    sec('Today\'s schedule', itemsOn(t).map(i => `<p>${i.time || ''} <b>${esc(i.title)}</b> <span class="mut">${K[i.k].t}</span></p>`)) +
+    sec('Overdue tasks', od.map(o => `<p>${esc(o.title)} <span class="mut">due ${o.due}</span></p>`)) +
+    sec('To-do', todo.map(o => `<p>☐ ${esc(o.text)}</p>`)) +
+    `<p class="mut">Students: ${D.students.length} · Materials: ${D.materials.length}</p>`;
+}
+
+let sel = today();
+function calendar() {
+  const y = cal.getFullYear(), m = cal.getMonth();
+  const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+  let g = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => `<div class="h">${d}</div>`).join('') + '<div style="border:0;background:none;cursor:default"></div>'.repeat(first);
+  for (let d = 1; d <= days; d++) {
+    const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    g += `<div class="${ds === today() ? 't' : ''}" onclick="sel='${ds}';render()">${d}${itemsOn(ds).slice(0, 3).map(i => `<i>${esc(i.title)}</i>`).join('')}</div>`;
+  }
+  const s = itemsOn(sel);
+  return `<div class="bar"><button class="btn g" onclick="cal=new Date(${y},${m - 1},1);render()">←</button>
+    <b style="flex:1;text-align:center">${cal.toLocaleString('default', {month: 'long'})} ${y}</b>
+    <button class="btn g" onclick="cal=new Date(${y},${m + 1},1);render()">→</button></div>
+    <div class="cal">${g}</div>
+    <div class="card" style="margin-top:14px"><h3>${sel}</h3>${s.map(i => `<p>${i.time || ''} <b>${esc(i.title)}</b> <span class="mut">${K[i.k].t}</span></p>`).join('') || '<p class="mut">Nothing scheduled</p>'}
+    <button class="btn" onclick="openForm('events')">+ Add event</button></div>`;
+}
+</script>
+</body>
+</html>
