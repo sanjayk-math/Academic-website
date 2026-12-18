@@ -38,16 +38,32 @@ dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);colo
 </head>
 <body>
 
-<div id="auth" hidden>
-  <div class="card">
-    <h2>Class Manager</h2>
-    <label>Email<input id="em" type="email" autocomplete="email"></label>
-    <label>Password<input id="pw" type="password" autocomplete="current-password"></label>
-    <button class="btn" onclick="login()">Sign in</button>
-    <button class="btn g" onclick="signup()">Create account</button>
-    <p id="amsg" class="mut"></p>
-  </div>
-</div>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Lamp Login Form</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: #050a0e;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      transition: background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+    }
+  </style>
+</head>
+
 
 <div id="app" hidden>
   <header><nav id="nav"></nav><button class="btn g" onclick="sb.auth.signOut()">Sign out</button></header>
@@ -59,7 +75,7 @@ dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);colo
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ====== 1. PASTE YOUR SUPABASE DETAILS HERE ======
-const SUPABASE_URL = 'https://nrqoifcbeolixhnoysrm.supabase.co/';
+const SUPABASE_URL = 'https://nrqoifcbeolixhnoysrm.supabase.co/rest/v1/';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ycW9pZmNiZW9saXhobm95c3JtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MTUwMzAsImV4cCI6MjExMzE5MTAzMH0.Fn5e1Dc6cFjr3Ewg6R8N-mU6U3rsuxU0mqg8qC5iqEc';
 // =================================================
 
